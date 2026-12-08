@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Dict
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.services.extraction import extract_text
+from app.services.chunking import ChunkingStrategy, chunk_document
 
 router = APIRouter()
 
@@ -44,9 +45,14 @@ def upload_document(
             detail="The file contains no extractable text.",
         )
 
+    chunks = chunk_document(blocks, chunking_strategy)
+
     return {
         "filename": filename,
         "chunking_strategy": chunking_strategy,
         "character_count": sum(len(block.text) for block in blocks),
+        "chunk_count": len(chunks),
+        "first_chunk_character_count": len(chunks[0].text) if chunks else 0,
+        # "chunk": chunks.text,
     }
     
