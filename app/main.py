@@ -1,5 +1,21 @@
-from fastapi import FastAPI
-from app.routes.documents import router as documents_router
+import os
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Document Ingestion API")
+from fastapi import FastAPI
+from qdrant_client import QdrantClient
+
+from app.routes.documents import router as documents_router
+from app.storage.qdrant import ensure_collection
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    client = QdrantClient(url=os.environ["QDRANT_URL"])
+    try:
+        ensure_collection(client)
+        app.state.qdrant = client
+        yield
+    finally:
+        client.close()
+
+app = FastAPI(title="Document Ingestion API", lifespan=lifespan)
 app.include_router(documents_router)

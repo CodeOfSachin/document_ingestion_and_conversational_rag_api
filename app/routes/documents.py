@@ -1,14 +1,16 @@
 from pathlib import Path
 from pypdf.errors import PdfReadError
 from typing import Annotated, Literal, Dict
+from uuid import uuid4
 
 from openai import APIError
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, Request
 
 from app.services.extraction import extract_text
 from app.services.chunking import ChunkingStrategy, chunk_document
 from app.services.embeddings import embed_texts
+from app.storage.qdrant import store_chunks
 
 import logging
 
@@ -16,8 +18,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-@router.post("/documents")
+@router.post("/documents", status_code=201)
 def upload_document(
+    request: Request,
     file: Annotated[UploadFile, File()],
     chunking_strategy: Annotated[Literal["fixed", "paragraph"], Form()],
 ) -> Dict[str, str | int]:
@@ -69,6 +72,9 @@ def upload_document(
             detail="OpenAI could not generate embeddings.",
         ) from exc
 
+    document_id = uuid4()
+    store_chunks(request.app.state.qdrant, document_id, chunks, vectors)
+
     return {
         "filename": filename,
         "chunking_strategy": chunking_strategy,
@@ -77,5 +83,6 @@ def upload_document(
         "first_chunk_character_count": len(chunks[0].text) if chunks else 0,
         "embedding_count": len(vectors),
         "embedding_dimensions": len(vectors[0]) if vectors else 0,
+        "document_id": str(document_id),
     }
     
