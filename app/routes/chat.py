@@ -7,7 +7,10 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 from redis.exceptions import RedisError
 
+from openai import APIError
+
 from app.storage.chat_memory import load_history, save_turn
+from app.services.rag import RagAnswer, answer_document_question
 
 router = APIRouter()
 
@@ -22,32 +25,35 @@ class ChatRequest(BaseModel):
     session_id: UUID | None = None
 
 
-class ChatResponse(BaseModel):
-    """Return the reply and the session ID to reuse in later requests."""
-
+class ChatResponse(RagAnswer):
     session_id: UUID
-    reply: str
 
 
 @router.post("/chat")
 def chat(body: ChatRequest, request: Request) -> ChatResponse:
     """Load session history, create a reply, and persist both new messages."""
-    # Reuse the supplied session ID, or start a new session when it is omitted.
     session_id = body.session_id or uuid4()
-    # Use the shared Redis client attached to the application's state.
-    client = request.app.state.redis
+    redis_client = request.app.state.redis
 
     try:
-        history = load_history(client, session_id)
-        # This placeholder reply counts stored messages before the current turn.
-        reply = f"I found {len(history)} earlier message in this session."
-        # Store the user message and assistant reply together as a single turn.
-        save_turn(client, session_id, body.message, reply)
+        history = load_history(redis_client, session_id)
+        answer = answer_document_question(
+            body.message, history, request.app.state.qdrant
+        )
+        save_turn(redis_client, session_id, body.message, answer.reply)
     except RedisError as exc:
-        # Report Redis read or write failures as temporary service unavailability.
         raise HTTPException(
             status_code=503,
             detail="Chat memory is temporarily unavailable."
         ) from exc
+    except APIError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="OpenAI could not generate a chat response."
+        )
 
-    return ChatResponse(session_id=session_id, reply=reply)
+    return ChatResponse(
+        session_id=session_id, 
+        reply=answer.reply,
+        sources=answer.sources,
+        )

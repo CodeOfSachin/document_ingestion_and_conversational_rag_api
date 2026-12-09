@@ -1,7 +1,7 @@
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, create_engine, func
+from sqlalchemy import CheckConstraint, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 DB_PATH = Path("data/documents.db")
@@ -59,3 +59,10 @@ def update_ingestion_status(
 
         document.status = status
         document.chunk_count = chunk_count
+
+def completed_document_ids() -> list[str]:
+    statement = select(Document.document_id).where(
+        Document.status == "completed"
+    )
+    with SessionFactory() as session:
+        return list(session.scalars(statement))
