@@ -141,7 +141,7 @@ def confirm_booking(
         draft.name is None
         or draft.email is None
         or draft.interview_date is None
-        or draft.interview_date is None
+        or draft.interview_time is None
     ):
         return "Please complete all four booking details first.", None
 

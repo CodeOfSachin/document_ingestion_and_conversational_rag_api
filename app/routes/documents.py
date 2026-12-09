@@ -72,7 +72,7 @@ def upload_document(
 
         if isinstance(exc, APIError):
             logger.error(
-                "OpenAI embedding failed (error=%s code=%s request_id=%s)",
+                "OpenAI embedding failed (error=%s status=%s code=%s request_id=%s)",
                 type(exc).__name__,
                 getattr(exc, "status_code", None),
                 exc.code,
