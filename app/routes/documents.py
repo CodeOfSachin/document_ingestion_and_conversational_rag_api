@@ -11,6 +11,7 @@ from app.services.extraction import extract_text
 from app.services.chunking import ChunkingStrategy, chunk_document
 from app.services.embeddings import embed_texts
 from app.storage.qdrant import store_chunks
+from app.storage.sqlite import insert_document, update_ingestion_status
 
 import logging
 
@@ -57,24 +58,34 @@ def upload_document(
 
     chunks = chunk_document(blocks, chunking_strategy)
 
+    document_id = uuid4()
+    insert_document(
+        document_id, filename, extension.lstrip("."), chunking_strategy
+    )
+
     try:
         vectors = embed_texts([chunk.text for chunk in chunks])
-    except APIError as exc:
-        logger.error(
-            "OpenAI embedding failed (error=%s code=%s request_id=%s)",
-            type(exc).__name__,
-            getattr(exc, "status_code", None),
-            exc.code,
-            getattr(exc, "request_id", None)
-        )
-        raise HTTPException(
-            status_code=502,
-            detail="OpenAI could not generate embeddings.",
-        ) from exc
+        store_chunks(request.app.state.qdrant, document_id, chunks, vectors)
+        update_ingestion_status(document_id, "completed", len(chunks))
+    except Exception as exc:
+        update_ingestion_status(document_id, "failed")
 
-    document_id = uuid4()
-    store_chunks(request.app.state.qdrant, document_id, chunks, vectors)
+        if isinstance(exc, APIError):
+            logger.error(
+                "OpenAI embedding failed (error=%s code=%s request_id=%s)",
+                type(exc).__name__,
+                getattr(exc, "status_code", None),
+                exc.code,
+                getattr(exc, "request_id", None)
+            )
+            raise HTTPException(
+                status_code=502,
+                detail="OpenAI could not generate embeddings.",
+            ) from exc
 
+        raise
+
+    
     return {
         "filename": filename,
         "chunking_strategy": chunking_strategy,
