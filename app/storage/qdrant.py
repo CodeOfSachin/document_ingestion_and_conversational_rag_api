@@ -21,10 +21,10 @@ def ensure_collection(client: QdrantClient) -> None:
 
 
 def store_chunks(
-        client: QdrantClient,
-        document_id: UUID,
-        chunks: list[Chunk],
-        vectors: list[list[float]],
+    client: QdrantClient,
+    document_id: UUID,
+    chunks: list[Chunk],
+    vectors: list[list[float]],
 ) -> None:
     points = [
         models.PointStruct(

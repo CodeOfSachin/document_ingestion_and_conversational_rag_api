@@ -12,8 +12,10 @@ MAX_TOKENS = 100
 OVERLAP_TOKENS = 30
 tokenizer = tiktoken.get_encoding("cl100k_base")
 
+
 class Chunk(TextBlock):
     chunk_index: int
+
 
 def fixed_windows(text: str) -> Iterator[str]:
     tokens = tokenizer.encode_ordinary(text)
@@ -54,9 +56,8 @@ def paragraph_chunks(text: str) -> Iterator[str]:
     if pending:
         yield pending
 
-def chunk_document(
-        blocks: list[TextBlock], strategy: ChunkingStrategy
-) -> list[Chunk]:
+
+def chunk_document(blocks: list[TextBlock], strategy: ChunkingStrategy) -> list[Chunk]:
     split = fixed_windows if strategy == "fixed" else paragraph_chunks
     chunks: list[Chunk] = []
 

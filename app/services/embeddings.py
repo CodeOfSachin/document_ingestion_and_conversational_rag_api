@@ -1,7 +1,8 @@
 from openai import OpenAI
 
-EMBEDDING_MODEL = 'text-embedding-3-small'
+EMBEDDING_MODEL = "text-embedding-3-small"
 BATCH_SIZE = 64
+
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
     if not texts:
@@ -13,7 +14,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
         for start in range(0, len(texts), BATCH_SIZE):
             response = client.embeddings.create(
                 model=EMBEDDING_MODEL,
-                input=texts[start: start + BATCH_SIZE],
+                input=texts[start : start + BATCH_SIZE],
             )
             ordered = sorted(response.data, key=lambda item: item.index)
             vectors.extend(item.embedding for item in ordered)

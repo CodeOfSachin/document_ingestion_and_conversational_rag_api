@@ -11,20 +11,23 @@ from app.storage.chat_memory import ChatMessage
 from app.storage.qdrant import COLLECTION_NAME
 from app.storage.sqlite import completed_document_ids
 
+
 class Source(BaseModel):
     number: int
     document_id: str
     chunk_index: int
     page_number: int | None = None
 
+
 class RagAnswer(BaseModel):
     reply: str
     sources: list[Source] = Field(default_factory=list)
 
+
 def answer_document_question(
-        message: str,
-        history: list[ChatMessage],
-        qdrant: QdrantClient,
+    message: str,
+    history: list[ChatMessage],
+    qdrant: QdrantClient,
 ) -> RagAnswer:
     document_ids = completed_document_ids()
     if not document_ids:
@@ -42,10 +45,12 @@ def answer_document_question(
                     "Rewrite the current message as a standalone search question. "
                     "Use the history to resolve references. Return only the question."
                 ),
-                input=json.dumps({
-                    "history": [turn.model_dump() for turn in history],
-                    "message": message,
-                }),
+                input=json.dumps(
+                    {
+                        "history": [turn.model_dump() for turn in history],
+                        "message": message,
+                    }
+                ),
             )
             question = rewrite.output_text.strip() or message
 
@@ -64,7 +69,6 @@ def answer_document_question(
             with_payload=True,
         ).points
 
-
         sources: list[Source] = []
         passages: list[str] = []
         for point in points:
@@ -81,7 +85,7 @@ def answer_document_question(
                     page_number=payload.get("page_number"),
                 )
             )
-            passages.append(f"[{number}]{payload["text"]}")
+            passages.append(f"[{number}]{payload['text']}")
 
         fallback = "I couldn't find an answer in the uploaded documents."
         if not passages:
@@ -101,7 +105,6 @@ def answer_document_question(
     reply = response.output_text.strip() or fallback
     cited_numbers = set(re.findall(r"\[(\d+)\]", reply))
     return RagAnswer(
-        reply= reply,
+        reply=reply,
         sources=[source for source in sources if str(source.number) in cited_numbers],
     )
-

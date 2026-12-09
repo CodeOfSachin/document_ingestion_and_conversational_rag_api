@@ -8,9 +8,11 @@ from zoneinfo import ZoneInfo
 from openai import OpenAI
 from pydantic import BaseModel, EmailStr, ValidationError
 from redis import Redis
+from redis.typing import EncodableT
 
 from app.storage.chat_memory import SESSION_TTL_SECONDS
 from app.storage.sqlite import interview_booking_exists, save_interview_booking
+
 
 class BookingUpdate(BaseModel):
     intent: Literal["booking", "document_question"]
@@ -19,18 +21,19 @@ class BookingUpdate(BaseModel):
     interview_date: str | None
     interview_time: str | None
 
+
 class BookingFields(BaseModel):
     name: str | None = None
     email: EmailStr | None = None
     interview_date: date | None = None
     interview_time: time | None = None
 
+
 class BookingDraft(BookingFields):
     booking_id: UUID
 
-def handle_booking_turn(
-        client: Redis, session_id: UUID, message: str
-) -> str | None:
+
+def handle_booking_turn(client: Redis, session_id: UUID, message: str) -> str | None:
     key = booking_key(session_id)
     existing = cast(dict[str, str], client.hgetall(key))
     zone = ZoneInfo(os.environ["BOOKING_TIMEZONE"])
@@ -48,15 +51,19 @@ def handle_booking_turn(
                 "missing or ambiguous fields. Use the supplied local date for "
                 "relative dates. Format dates as YYYY-MM-DD and times as HH:MM."
             ),
-            input = json.dumps({
-                "message": message,
-                "has_draft": bool(existing),
-                "collected_fields": [
-                    field for field in BookingFields.model_fields if field in existing
-                ],
-                "local_date": now.date().isoformat(),
-                "timezone": zone.key,
-            }),
+            input=json.dumps(
+                {
+                    "message": message,
+                    "has_draft": bool(existing),
+                    "collected_fields": [
+                        field
+                        for field in BookingFields.model_fields
+                        if field in existing
+                    ],
+                    "local_date": now.date().isoformat(),
+                    "timezone": zone.key,
+                }
+            ),
             text_format=BookingUpdate,
         )
 
@@ -66,8 +73,8 @@ def handle_booking_turn(
 
     if existing and interview_booking_exists(UUID(existing["booking_id"])):
         return "Your interview is already booked."
-    
-    changes: dict[str, str] = {}
+
+    changes: dict[EncodableT, EncodableT] = {}
     invalid: list[str] = []
 
     for field, value in update.model_dump(
@@ -125,9 +132,7 @@ def handle_booking_turn(
     )
 
 
-def confirm_booking(
-        client: Redis, session_id: UUID
-) -> tuple[str, UUID | None]:
+def confirm_booking(client: Redis, session_id: UUID) -> tuple[str, UUID | None]:
     key = booking_key(session_id)
     values = cast(dict[str, str], client.hgetall(key))
     if not values:
@@ -157,6 +162,7 @@ def confirm_booking(
     )
 
     return "Your interview booking is confirmed.", draft.booking_id
+
 
 def booking_key(session_id: UUID) -> str:
     return f"chat:{session_id}:booking"

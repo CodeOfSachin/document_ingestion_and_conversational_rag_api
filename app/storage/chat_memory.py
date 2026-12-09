@@ -7,6 +7,7 @@ from redis import Redis
 MAX_MESSAGES = 20
 SESSION_TTL_SECONDS = 24 * 60 * 60
 
+
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
@@ -18,9 +19,7 @@ def load_history(client: Redis, session_id: UUID) -> list[ChatMessage]:
     return [ChatMessage.model_validate_json(entry) for entry in entries]
 
 
-def save_turn(
-        client: Redis, session_id: UUID, message: str, reply: str
-) -> None:
+def save_turn(client: Redis, session_id: UUID, message: str, reply: str) -> None:
     """Keep each turn together, retain only recent messages, and expire inactive history."""
     key = f"chat:{session_id}:messages"
     user_message = ChatMessage(role="user", content=message)

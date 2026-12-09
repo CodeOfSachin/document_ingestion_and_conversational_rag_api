@@ -150,7 +150,34 @@ OpenAI extracts the booking fields, Pydantic validates them, and Redis holds the
 | `app/storage/qdrant.py` | Collection setup and chunk vector writes |
 | `app/storage/sqlite.py` | SQLAlchemy models and writes for document metadata and interview bookings |
 
+## Automated checks
+
+Install the development tools and run the checks from the project root:
+
+```bash
+uv sync --group dev
+uv run pytest
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy
+```
+
+The tests cover PDF/TXT uploads with both chunking strategies, metadata and vector
+storage, embedding batching, Redis session history, multi-turn retrieval, booking
+validation and confirmation, and API error responses. They use temporary SQLite
+databases, Qdrant in memory, and fakeredis. OpenAI responses are mocked, and external
+HTTP requests are blocked during tests. The tokenizer downloads its public vocabulary
+on first use, then uses its local cache. No API keys or running services are required
+for these checks.
+
+Ruff checks imports, unused code, common mistakes, and formatting in `app/` and
+`tests/`. Mypy runs in strict mode against `app/`. To apply formatting locally, run
+`uv run ruff format app tests`.
+
 ## Verify before submission
+
+The automated tests do not verify live services or the quality of real LLM responses.
+Also check the following with the application running:
 
 - Upload a TXT and a text-based PDF with both chunking strategies. Check that Qdrant has one point per chunk and SQLite has a matching `completed` document record.
 - Ask a document question and a follow-up using the same session ID. Start a new session to verify its history is independent.

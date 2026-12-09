@@ -1,14 +1,16 @@
-from pydantic import BaseModel
 from typing import BinaryIO
 
+from pydantic import BaseModel
 from pypdf import PdfReader
+
 
 class TextBlock(BaseModel):
     text: str
     page_number: int | None = None
 
+
 def extract_text(stream: BinaryIO, extension: str) -> list[TextBlock]:
-    if extension == '.txt':
+    if extension == ".txt":
         text = stream.read().decode("utf-8-sig").strip()
         return [TextBlock(text=text, page_number=None)] if text else []
 
