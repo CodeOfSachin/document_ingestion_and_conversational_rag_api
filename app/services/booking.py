@@ -10,6 +10,7 @@ from pydantic import BaseModel, EmailStr, ValidationError
 from redis import Redis
 
 from app.storage.chat_memory import SESSION_TTL_SECONDS
+from app.storage.sqlite import interview_booking_exists, save_interview_booking
 
 class BookingUpdate(BaseModel):
     intent: Literal["booking", "document_question"]
@@ -30,7 +31,7 @@ class BookingDraft(BookingFields):
 def handle_booking_turn(
         client: Redis, session_id: UUID, message: str
 ) -> str | None:
-    key = f"chat: {session_id}:booking"
+    key = booking_key(session_id)
     existing = cast(dict[str, str], client.hgetall(key))
     zone = ZoneInfo(os.environ["BOOKING_TIMEZONE"])
     now = datetime.now(zone)
@@ -63,6 +64,9 @@ def handle_booking_turn(
     if update is None or update.intent == "document_question":
         return None
 
+    if existing and interview_booking_exists(UUID(existing["booking_id"])):
+        return "Your interview is already booked."
+    
     changes: dict[str, str] = {}
     invalid: list[str] = []
 
@@ -114,5 +118,45 @@ def handle_booking_turn(
     if missing:
         return f"Please provide your {', '.join(missing)}."
 
-    return "I have all four details for your interview draft."
+    return (
+        f"Interview for {draft.name} ({draft.email}) on "
+        f"{draft.interview_date} at {draft.interview_time} ({zone.key}). "
+        "Reply 'confirm booking' to save it."
+    )
 
+
+def confirm_booking(
+        client: Redis, session_id: UUID
+) -> tuple[str, UUID | None]:
+    key = booking_key(session_id)
+    values = cast(dict[str, str], client.hgetall(key))
+    if not values:
+        return "Please start an interview booking first.", None
+
+    draft = BookingDraft.model_validate(values)
+    if interview_booking_exists(draft.booking_id):
+        return "Your interview is already booked.", draft.booking_id
+
+    if (
+        draft.name is None
+        or draft.email is None
+        or draft.interview_date is None
+        or draft.interview_date is None
+    ):
+        return "Please complete all four booking details first.", None
+
+    zone = ZoneInfo(os.environ["BOOKING_TIMEZONE"])
+    scheduled_at = datetime.combine(
+        draft.interview_date, draft.interview_time, tzinfo=zone
+    )
+    if scheduled_at <= datetime.now(zone):
+        return "Please provide a future interview date and time.", None
+
+    save_interview_booking(
+        draft.booking_id, session_id, draft.name, draft.email, scheduled_at
+    )
+
+    return "Your interview booking is confirmed.", draft.booking_id
+
+def booking_key(session_id: UUID) -> str:
+    return f"chat:{session_id}:booking"

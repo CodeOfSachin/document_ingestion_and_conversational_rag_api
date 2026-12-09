@@ -1,8 +1,11 @@
 from pathlib import Path
 from uuid import UUID
 
+from datetime import UTC, datetime
+
 from sqlalchemy import CheckConstraint, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.dialects.sqlite import insert
 
 DB_PATH = Path("data/documents.db")
 engine = create_engine(f"sqlite:///{DB_PATH.as_posix()}")
@@ -23,6 +26,18 @@ class Document(Base):
     chunking_strategy: Mapped[str]
     chunk_count: Mapped[int] = mapped_column(server_default="0")
     status: Mapped[str] = mapped_column(server_default="processing")
+    created_at: Mapped[str] = mapped_column(
+        server_default=func.current_timestamp()
+    )
+
+class InterviewBooking(Base):
+    __tablename__ = "interview_bookings"
+
+    booking_id: Mapped[str] = mapped_column(primary_key=True)
+    session_id: Mapped[str | None] = mapped_column(nullable=True)
+    name: Mapped[str]
+    email: Mapped[str]
+    scheduled_at_utc: Mapped[str]
     created_at: Mapped[str] = mapped_column(
         server_default=func.current_timestamp()
     )
@@ -66,3 +81,25 @@ def completed_document_ids() -> list[str]:
     )
     with SessionFactory() as session:
         return list(session.scalars(statement))
+
+def interview_booking_exists(booking_id: UUID) -> bool:
+    with SessionFactory() as session:
+        return session.get(InterviewBooking, str(booking_id)) is not None
+
+def save_interview_booking(
+        booking_id: UUID,
+        session_id: UUID,
+        name: str,
+        email: str,
+        scheduled_at: datetime,
+) -> None:
+    statement = insert(InterviewBooking).values(
+        booking_id=str(booking_id),
+        session_id=str(session_id),
+        name=name,
+        email=email,
+        scheduled_at_utc= scheduled_at.astimezone(UTC).isoformat(),
+    ).on_conflict_do_nothing(index_elements=["booking_id"])
+
+    with SessionFactory.begin() as session:
+        session.execute(statement)

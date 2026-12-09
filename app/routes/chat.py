@@ -11,7 +11,7 @@ from openai import APIError
 
 from app.storage.chat_memory import load_history, save_turn
 from app.services.rag import RagAnswer, answer_document_question
-from app.services.booking import handle_booking_turn
+from app.services.booking import handle_booking_turn, confirm_booking
 
 router = APIRouter()
 
@@ -28,6 +28,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(RagAnswer):
     session_id: UUID
+    booking_id: UUID | None = None
 
 
 @router.post("/chat")
@@ -35,16 +36,24 @@ def chat(body: ChatRequest, request: Request) -> ChatResponse:
     """Load session history, create a reply, and persist both new messages."""
     session_id = body.session_id or uuid4()
     redis_client = request.app.state.redis
+    
 
     try:
         history = load_history(redis_client, session_id)
-        booking_reply = handle_booking_turn(redis_client, session_id, body.message)
-        if booking_reply is None:
-            answer = answer_document_question(
-                body.message, history, request.app.state.qdrant
-            )
-        else:
-            answer = RagAnswer(reply=booking_reply)
+
+        booking_id: UUID | None = None
+
+        if body.message.strip().casefold() == "confirm booking":
+            reply, booking_id = confirm_booking(redis_client, session_id)
+            answer = RagAnswer(reply=reply)
+        else:    
+            booking_reply = handle_booking_turn(redis_client, session_id, body.message)
+            if booking_reply is None:
+                answer = answer_document_question(
+                                                    body.message, history, request.app.state.qdrant
+                                                )
+            else:
+                answer= RagAnswer(reply=booking_reply)                
         save_turn(redis_client, session_id, body.message, answer.reply)
     except RedisError as exc:
         raise HTTPException(
@@ -61,4 +70,5 @@ def chat(body: ChatRequest, request: Request) -> ChatResponse:
         session_id=session_id, 
         reply=answer.reply,
         sources=answer.sources,
+        booking_id=booking_id
         )
