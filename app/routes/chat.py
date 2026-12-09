@@ -11,6 +11,7 @@ from openai import APIError
 
 from app.storage.chat_memory import load_history, save_turn
 from app.services.rag import RagAnswer, answer_document_question
+from app.services.booking import handle_booking_turn
 
 router = APIRouter()
 
@@ -37,9 +38,13 @@ def chat(body: ChatRequest, request: Request) -> ChatResponse:
 
     try:
         history = load_history(redis_client, session_id)
-        answer = answer_document_question(
-            body.message, history, request.app.state.qdrant
-        )
+        booking_reply = handle_booking_turn(redis_client, session_id, body.message)
+        if booking_reply is None:
+            answer = answer_document_question(
+                body.message, history, request.app.state.qdrant
+            )
+        else:
+            answer = RagAnswer(reply=booking_reply)
         save_turn(redis_client, session_id, body.message, answer.reply)
     except RedisError as exc:
         raise HTTPException(

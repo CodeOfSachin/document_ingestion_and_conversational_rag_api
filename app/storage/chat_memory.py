@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from redis import Redis
 
 MAX_MESSAGES = 20
-SESSION_TIL_SECONDS = 24 * 60 * 60
+SESSION_TTL_SECONDS = 24 * 60 * 60
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
@@ -33,5 +33,5 @@ def save_turn(
             assistant_message.model_dump_json(),
         )
         pipe.ltrim(key, -MAX_MESSAGES, -1)
-        pipe.expire(key, SESSION_TIL_SECONDS)
+        pipe.expire(key, SESSION_TTL_SECONDS)
         pipe.execute()

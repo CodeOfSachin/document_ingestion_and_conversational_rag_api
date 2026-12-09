@@ -3,6 +3,7 @@ name = "document-ingestion-api"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "email-validator>=2.4.0",
     "fastapi>=0.165.2",
     "openai>=3.66.0",
     "pydantic>=2.14.4",
