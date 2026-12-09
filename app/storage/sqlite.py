@@ -1,26 +1,35 @@
-import sqlite3
-from contextlib import closing
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy import CheckConstraint, create_engine, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
 DB_PATH = Path("data/documents.db")
+engine = create_engine(f"sqlite:///{DB_PATH.as_posix()}")
+SessionFactory = sessionmaker(engine)
+
+class Base(DeclarativeBase):
+    pass
+
+class Document(Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("status IN ('processing', 'completed', 'failed')"),
+    )
+
+    document_id: Mapped[str] = mapped_column(primary_key=True)
+    filename: Mapped[str]
+    file_type: Mapped[str]
+    chunking_strategy: Mapped[str]
+    chunk_count: Mapped[int] = mapped_column(server_default="0")
+    status: Mapped[str] = mapped_column(server_default="processing")
+    created_at: Mapped[str] = mapped_column(
+        server_default=func.current_timestamp()
+    )
 
 def init_metadata_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    with closing(sqlite3.connect(DB_PATH)) as db, db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS documents (
-            document_id TEXT PRIMARY KEY NOT NULL,
-            filename TEXT NOT NULL,
-            file_type TEXT NOT NULL,
-            chunking_strategy TEXT NOT NULL,
-            chunk_count INTEGER NOT NULL DEFAULT 0,
-            status TEXT NOT NULL DEFAULT 'processing'
-                CHECK (status IN ('processing', 'completed', 'failed')),
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-""")
+    Base.metadata.create_all(engine)
 
 
 def insert_document(
@@ -29,25 +38,24 @@ def insert_document(
         file_type: str,
         chunking_strategy: str,
 ) -> None:
-    with closing(sqlite3.connect(DB_PATH)) as db, db:
-        db.execute(
-            """
-            INSERT INTO documents
-                (document_id, filename, file_type, chunking_strategy)
-            VALUES (?, ?, ?, ?)
-            """, 
-            (str(document_id), filename, file_type, chunking_strategy),
+    with SessionFactory.begin() as session:
+        session.add(
+            Document(
+                document_id=str(document_id),
+                filename=filename,
+                file_type=file_type,
+                chunking_strategy=chunking_strategy,
+            )
         )
 
 
 def update_ingestion_status(
         document_id: UUID, status: str, chunk_count: int = 0
 ) -> None:
-    with closing(sqlite3.connect(DB_PATH)) as db, db:
-        db.execute(
-            """
-            UPDATE documents SET status = ?, chunk_count = ?
-            WHERE document_id = ?
-            """,
-            (status, chunk_count, str(document_id)),
-        )
+    with SessionFactory.begin() as session:
+        document = session.get(Document, str(document_id))
+        if document is None:
+            raise LookupError(f"Document {document_id} was not found")
+
+        document.status = status
+        document.chunk_count = chunk_count
