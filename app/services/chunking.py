@@ -8,7 +8,7 @@ from app.services.extraction import TextBlock
 
 ChunkingStrategy = Literal["fixed", "paragraph"]
 
-MAX_TOKENS = 50
+MAX_TOKENS = 100
 OVERLAP_TOKENS = 5
 tokenizer = tiktoken.get_encoding("cl100k_base")
 

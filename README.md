@@ -81,8 +81,8 @@ Use `fixed` to try the other strategy. For a PDF, replace `sample.txt` with the 
 
 | Strategy | Behavior |
 | --- | --- |
-| `fixed` | Uses 180-token windows with 30-token overlap. |
-| `paragraph` | Groups paragraphs up to 180 tokens and uses fixed windows for an oversized paragraph. |
+| `fixed` | Uses 100-token windows with 30-token overlap. |
+| `paragraph` | Groups paragraphs up to 100 tokens and uses fixed windows for an oversized paragraph. |
 
 Each chunk is embedded with OpenAI’s `text-embedding-3-small` and stored in Qdrant with its text, document ID, chunk index, and PDF page number when available. SQLite tracks document metadata and marks the ingestion `completed` after the vector write succeeds.
 
